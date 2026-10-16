@@ -99,8 +99,8 @@ public final class MainActivity extends AppCompatActivity {
       final long frameEpoch = renderer.frameGeneration;
       runOnUiThread(() -> {
         if (isDestroyed() || !active || epoch != uiEpoch || frameEpoch != renderer.generation()) return;
-        hud.setScene(guide != null && !guide.showReadings
-            ? new TerrainHudView.Scene(new java.util.ArrayList<>()) : scene);
+        // Renderer supplies only fresh admitted heights. Guidance must not hide them.
+        hud.setScene(scene);
         fullGuidance=message;
         showScan(progress, guide);
         if (recordInfo != null && !exporting) recordInfo.setText(recorder.status());
@@ -113,6 +113,7 @@ public final class MainActivity extends AppCompatActivity {
     renderer.cloud = cloud;
     renderer.setPolicy(policy);
     renderer.rangeMeters = preferences.getInt("range_m", 6) == 3 ? 3 : 6;
+    renderer.farReferences = preferences.getBoolean("far_reference_lines", false);
     surface.setRenderer(renderer);
     surface.onPause();
     root.addView(surface, new FrameLayout.LayoutParams(-1, -1));
@@ -146,6 +147,11 @@ public final class MainActivity extends AppCompatActivity {
     scanBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFB4DDD0));
     scanBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFFB4DDD0));
     bottom.addView(scanBar,new LinearLayout.LayoutParams(-1,dp(5)));
+    Button retry=overlayButton("기준 다시 잡기");
+    retry.setOnClickListener(v -> new AlertDialog.Builder(this)
+        .setMessage("현재 관측을 지우고 기준 지면부터 다시 설정할까요?")
+        .setNegativeButton("취소",null).setPositiveButton("다시 설정",(dialog,which)->resetMeasurement()).show());
+    bottom.addView(retry,new LinearLayout.LayoutParams(-1,-2));
     showScan(ScanProgress.waiting("지면 자동 스캔 준비", "발 앞 지면을 비추면 자동으로 시작합니다",0));
     FrameLayout.LayoutParams bottomParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     bottomParams.setMargins(dp(12), 0, dp(12), dp(8));
@@ -234,6 +240,9 @@ public final class MainActivity extends AppCompatActivity {
           "elapsed_ms", android.os.SystemClock.elapsedRealtime()));
     });
     heading(content, "관측 필터");
+    addToggle(content, "티오프 참고선 · 30m / 60m", "far_reference_lines", renderer.farReferences,
+        on -> renderer.farReferences=on);
+    content.addView(label("점선은 시작 기준 지면을 수평으로 연장한 거리선입니다. 경사·장애물·먼 지면의 실측값이 아닙니다. 3m/6m는 관측 범위이며 범위 안도 측정을 보장하지 않습니다. 좌우 수평계는 보조 안내이며 폰을 완전히 수평으로 들 필요는 없습니다.",17));
     addToggle(content, "엄격한 관측 필터", "strict", policy.strict, on -> {
       policy = new MeasurementPolicy(on);
       renderer.setPolicy(policy);

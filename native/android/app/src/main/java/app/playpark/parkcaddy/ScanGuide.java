@@ -56,6 +56,17 @@ final class ScanGuide {
     if (!Float.isFinite(downDegrees))
       return state(Phase.RECOVERY, Action.WAIT, "pose_unavailable", status.title,
           "\uce74\uba54\ub77c \uc790\uc138\ub97c \ub2e4\uc2dc \ud655\uc778\ud558\uace0 \uc788\uc5b4\uc694.", false, false, 0, now);
+    // Fresh admitted cells and actionable timeout reasons outrank framing hints.
+    if (status.stage == ScanProgress.Stage.SHOWING) {
+      fieldEntered = true;
+      return state(Phase.SHOWING,Action.NONE,"showing_observed_cells",status.title,
+          "색상 격자는 유효 관측입니다. 점선은 기준 평면의 참고 범위이며 실측 높이가 아닙니다.",
+          false,true,0,now);
+    }
+    if (status.stage == ScanProgress.Stage.HELP)
+      return state(Phase.FIELD_SCAN,Action.REOBSERVE,"observation_help",status.title,
+          status.detail+" · 계속 대기하면 아래 '기준 다시 잡기'를 눌러 주세요.",
+          false,false,0,now);
     // This angle band is ONLY a framing hint, never a depth/accuracy gate.
     // Do not force a fixed 20-40 degree rotation from the initial pose.
     if (!fieldEntered && downDegrees > 75)
@@ -71,12 +82,6 @@ final class ScanGuide {
           "\uc55e\ucabd \uc9c0\uba74\uc744 \uac19\uc774 \ubcf4\uba70 \uc62e\uaca8 \uc8fc\uc138\uc694",
           "\uc11c\uc11c \ud734\ub300\ud3f0\ub9cc \uc88c\uc6b0\ub85c \ucc9c\ucc9c\ud788 \uc62e\uae30\uc138\uc694. \ud68c\uc804\ub9cc \ud558\uc9c0 \uc54a\uc544\uc694. \ubc1c\ub05d\uc740 \uc548 \ubcf4\uc5ec\ub3c4 \ub429\ub2c8\ub2e4.", false, false, 0, now);
     fieldEntered = true;
-    if (status.stage == ScanProgress.Stage.SHOWING)
-      return state(Phase.SHOWING, Action.NONE, "showing_observed_cells", status.title,
-          "\uc720\ud6a8\ud55c \uad00\uce21 \uaca9\uc790\ub9cc \ud45c\uc2dc\ud569\ub2c8\ub2e4. \ube48 \uacf3\uc740 \ubbf8\uce21\uc815\uc774\uba70 \ud604\uc7a5 \uc815\ud655\ub3c4\ub294 \uac80\uc99d \uc804\uc785\ub2c8\ub2e4.", false, true, 0, now);
-    if (status.stage == ScanProgress.Stage.HELP)
-      return state(Phase.FIELD_SCAN, Action.REOBSERVE, "observation_help", status.title,
-          status.detail, false, true, 0, now);
     boolean needsMove = baselineMeters < StableHeight.MIN_BASELINE_M;
     return state(Phase.FIELD_SCAN, needsMove ? Action.TRANSLATE : Action.WAIT,
         needsMove ? "translation_required" : "repeatability_check", status.title,

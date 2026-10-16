@@ -5,7 +5,15 @@ import android.view.View;
 import java.util.*;
 final class TerrainHudView extends View {
  static final class Node {final int ix,iz,step;final float x,y,height,cameraMeters;final boolean known,uncertain,saved;final float deadband;Node(int ix,int iz,float x,float y,float h,boolean known,boolean uncertain,boolean saved,float deadband,int step,float cameraMeters){this.uncertain=uncertain;this.saved=saved;this.deadband=deadband;this.step=step;this.ix=ix;this.iz=iz;this.x=x;this.y=y;height=h;this.known=known;this.cameraMeters=cameraMeters;}}
- static final class Scene {final HashMap<String,Node> nodes=new HashMap<>();Scene(List<Node> list){for(Node n:list)nodes.put(n.ix+":"+n.iz,n);}}
+ static final class RangeLine {
+   final int meters;final boolean far;final float[][] points;
+   RangeLine(int m,boolean f,float[][] p){meters=m;far=f;points=p;}
+ }
+ static final class Scene {
+   final HashMap<String,Node> nodes=new HashMap<>();final float roll;final List<RangeLine> lines;
+   Scene(List<Node> list){this(list,Float.NaN,Collections.emptyList());}
+   Scene(List<Node> list,float r,List<RangeLine> rings){roll=r;lines=rings;for(Node n:list)nodes.put(n.ix+":"+n.iz,n);}
+ }
  private final StickyLabels sticky=new StickyLabels();
  void resetLabels(){sticky.clear();}
  private Scene scene=new Scene(new ArrayList<>());
@@ -30,9 +38,55 @@ final class TerrainHudView extends View {
  if(len>8){float ex=x(a)+dx,ey=y(a)+dy;paint.setColor(Color.WHITE);canvas.drawLine(x(a),y(a),ex,ey,paint);float ux=dx/len,uy=dy/len;canvas.drawLine(ex,ey,ex-8*ux+5*uy,ey-8*uy-5*ux,paint);canvas.drawLine(ex,ey,ex-8*ux-5*uy,ey-8*uy+5*ux,paint);}}
  }}
 
+ drawRangeLines(canvas,s);
  if(grid||heat)drawLabels(canvas,s);
+ drawLevel(canvas,s.roll);
 
  }
+private void drawLevel(Canvas canvas,float roll) {
+ float d=getResources().getDisplayMetrics().density;
+ float cx=getWidth()/2f,cy=topInset+30*d;
+ if(cy+38*d>getHeight()-bottomInset)return;
+ paint.setStyle(Paint.Style.FILL);paint.setPathEffect(null);paint.setColor(0xDD10252B);
+ canvas.drawRoundRect(cx-108*d,cy-24*d,cx+108*d,cy+38*d,10*d,10*d,paint);
+ paint.setStrokeWidth(2*d);paint.setColor(0xFF819C96);
+ canvas.drawLine(cx-38*d,cy,cx+38*d,cy,paint);
+ if(Float.isFinite(roll)){
+   double a=Math.toRadians(roll);float dx=(float)Math.cos(a)*32*d,dy=(float)Math.sin(a)*32*d;
+   paint.setColor(Math.abs(roll)<3?0xFF9DF4D6:0xFFFFD28A);
+   canvas.drawLine(cx-dx,cy-dy,cx+dx,cy+dy,paint);
+ }
+ paint.setTextSize(12*getResources().getDisplayMetrics().scaledDensity);
+ paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);
+ canvas.drawText(Float.isFinite(roll)?String.format(Locale.KOREA,"좌우 기울기 %+.0f° · 보조 안내",roll):"수평계 대기 · 자세 확인",cx,cy+24*d,paint);
+}
+private void drawRangeLines(Canvas canvas,Scene s){
+ float d=getResources().getDisplayMetrics().density;
+ ArrayList<RectF> labels=new ArrayList<>();
+ canvas.save();canvas.clipRect(0,topInset+74*d,getWidth(),Math.max(topInset+74*d,getHeight()-bottomInset));
+ for(RangeLine line:s.lines){
+   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2*d);paint.setPathEffect(dash);
+   paint.setColor(line.far?0xEFFFF0AA:0xDDE5F4F0);fill.reset();boolean connected=false;
+   float[] label=null;float score=Float.MAX_VALUE;
+   for(float[] p:line.points){
+     if(p==null){connected=false;continue;}
+     float px=(p[0]+1)*getWidth()/2,py=(1-p[1])*getHeight()/2;
+     if(connected)fill.lineTo(px,py);else fill.moveTo(px,py);connected=true;
+     if(py>topInset+90*d&&py<getHeight()-bottomInset-30*d&&Math.abs(p[0])<.7f&&Math.abs(p[0])<score){score=Math.abs(p[0]);label=new float[]{px,py};}
+   }
+   canvas.drawPath(fill,paint);paint.setPathEffect(null);paint.setStyle(Paint.Style.FILL);
+   if(label!=null){
+     String text=RangeOverlay.label(line.meters,line.far);paint.setTextSize(12*getResources().getDisplayMetrics().scaledDensity);
+     paint.setTextAlign(Paint.Align.CENTER);float half=paint.measureText(text)/2+8*d;
+     float cx=Math.max(half,Math.min(getWidth()-half,label[0]));
+     RectF box=new RectF(cx-half,label[1]-24*d,cx+half,label[1]+2*d);
+     boolean overlap=false;for(RectF other:labels)if(RectF.intersects(box,other))overlap=true;
+     if(!overlap){paint.setColor(0xE010252B);canvas.drawRoundRect(box,5*d,5*d,paint);
+       paint.setColor(line.far?0xFFFFE4A0:Color.WHITE);canvas.drawText(text,cx,label[1]-6*d,paint);labels.add(box);}
+   }
+ }
+ canvas.restore();paint.setStyle(Paint.Style.FILL);paint.setPathEffect(null);
+}
 private void drawLabels(Canvas canvas, Scene s) {
  float density=getResources().getDisplayMetrics().density;
  float text=(largeLabels?18:14)*getResources().getDisplayMetrics().scaledDensity;

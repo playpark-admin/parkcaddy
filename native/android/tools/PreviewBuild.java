@@ -18,8 +18,8 @@ class PreviewBuild {
   static final String WRAPPER_SHA="cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8";
   static final String DIST_SHA="544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d";
   static final String[] PURE={"StableHeight","ReferenceWindow","ScanProgress","StickyLabels",
-      "ScanGuide","ScanTrace","MeasurementRecorder","MeasurementPolicy","ResumePolicy"};
-  static final String[] TESTS={"StabilityCheck","ScanProgressCheck","GuidedScanCheck","ContinuationCheck"};
+      "ScanGuide","ScanTrace","MeasurementRecorder","MeasurementPolicy","ResumePolicy","RangeOverlay"};
+  static final String[] TESTS={"StabilityCheck","ScanProgressCheck","GuidedScanCheck","ContinuationCheck","RangeOverlayCheck"};
   static Path root, runDir;
   static final Properties status=new Properties();
   static boolean win=System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");

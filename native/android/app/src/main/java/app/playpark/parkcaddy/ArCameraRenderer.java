@@ -9,6 +9,8 @@ final class ArCameraRenderer implements GLSurfaceView.Renderer {
  private final Listener listener;
  private final ScanGuide scanGuide = new ScanGuide();
  volatile ScanGuide.State guideState;
+ volatile boolean farReferences;
+ private float guideRoll=Float.NaN;
  private boolean guideCameraTracking;
  private float guideDownDegrees = Float.NaN, guideBaseline;
  private int forwardObservedCells;
@@ -63,11 +65,13 @@ final class ArCameraRenderer implements GLSurfaceView.Renderer {
  MeasurementPolicy changed=takePolicy();
  if(changed!=null){policy=changed;resetRequested=true;}
  if(resetRequested){resetState(android.os.SystemClock.elapsedRealtime(), "requested");resetRequested=false;}
- guideCameraTracking = false; guideDownDegrees = Float.NaN;
+ guideCameraTracking = false; guideDownDegrees = Float.NaN; guideRoll=Float.NaN;
  forwardObservedCells = 0; guideBaseline = 0;
  s.setCameraTextureName(texture);s.setDisplayGeometry(rotation,width,height);Frame f=s.update();drawCamera(f);
  guideCameraTracking = f.getCamera().getTrackingState() == TrackingState.TRACKING;
  if (guideCameraTracking) {
+   f.getCamera().getViewMatrix(view,0);
+   guideRoll=RangeOverlay.roll(view[4],view[5]);
    float[] forward = f.getCamera().getPose().rotateVector(new float[]{0, 0, -1});
    guideDownDegrees = ScanGuide.downwardDegrees(forward[0], forward[1], forward[2]);
    checkResume(f, android.os.SystemClock.elapsedRealtime());
@@ -109,7 +113,7 @@ final class ArCameraRenderer implements GLSurfaceView.Renderer {
  updateDiagnostics(now);
  ScanProgress progress = scanProgress(nodes,now);
  publishGuide(progress, now);
- listener.update(new TerrainHudView.Scene(nodes),message,progress);
+ listener.update(new TerrainHudView.Scene(nodes,guideRoll,rangeLines(pose)),message,progress);
 
  }catch(com.google.ar.core.exceptions.SessionPausedException ignored){}catch(Exception e){guideCameraTracking=false;Log.e("ParkCaddy","AR frame",e);empty("측정 재시도 중 · "+e.getClass().getSimpleName());}
  }
@@ -119,6 +123,22 @@ final class ArCameraRenderer implements GLSurfaceView.Renderer {
        anchor != null && anchor.getTrackingState() == TrackingState.TRACKING,
        reference.observationCount(now), guideDownDegrees, forwardObservedCells,
        guideBaseline, now);
+ }
+
+ private ArrayList<TerrainHudView.RangeLine> rangeLines(Pose origin) {
+   ArrayList<TerrainHudView.RangeLine> lines=new ArrayList<>();
+   int[] radii=farReferences?new int[]{rangeMeters,30,60}:new int[]{rangeMeters};
+   float[] matrix=new float[16],model=new float[16];
+   origin.toMatrix(model,0);Matrix.multiplyMM(matrix,0,vp,0,model,0);
+   for(int radius:radii){
+     float[][] points=new float[361][];
+     for(int i=0;i<=360;i++){
+       double angle=Math.toRadians(i);
+       points[i]=RangeOverlay.project(matrix,(float)(radius*Math.cos(angle)),0,(float)(radius*Math.sin(angle)));
+     }
+     lines.add(new TerrainHudView.RangeLine(radius,radius>6,points));
+   }
+   return lines;
  }
 
  private void resetState(long now, String reason) {
@@ -182,7 +202,7 @@ final class ArCameraRenderer implements GLSurfaceView.Renderer {
     best==null?0:best.lastBaseline,best==null?0:best.observationDurationMs(),best==null?"":best.decision,freshDepth,wait);
  }
  private void empty(String m){long now=android.os.SystemClock.elapsedRealtime();String[] lines=m.split("\\n",2);empty(m,ScanProgress.waiting(lines[0],lines.length>1?lines[1]:"밝은 지면의 무늬를 천천히 비춰 주세요",waitElapsed("tracking:"+m,now)));}
- private void empty(String m,ScanProgress progress){referenceInfo="현재 기준 높이를 확인할 수 없습니다.\n"+m;debugInfo="추적 / 기준점 상태\n"+m+"\n현재 수치를 표시하지 않습니다.\n"+policyText();long now=android.os.SystemClock.elapsedRealtime();if(!m.equals(lastRecordedStatus)||now-lastStatusRecord>3000){record("status",MeasurementRecorder.json("elapsed_ms",now,"message",m,"range_m",rangeMeters));lastRecordedStatus=m;lastStatusRecord=now;}publishGuide(progress, now);listener.update(new TerrainHudView.Scene(new ArrayList<>()),m,progress);}
+ private void empty(String m,ScanProgress progress){referenceInfo="현재 기준 높이를 확인할 수 없습니다.\n"+m;debugInfo="추적 / 기준점 상태\n"+m+"\n현재 수치를 표시하지 않습니다.\n"+policyText();long now=android.os.SystemClock.elapsedRealtime();if(!m.equals(lastRecordedStatus)||now-lastStatusRecord>3000){record("status",MeasurementRecorder.json("elapsed_ms",now,"message",m,"range_m",rangeMeters));lastRecordedStatus=m;lastStatusRecord=now;}publishGuide(progress, now);listener.update(new TerrainHudView.Scene(new ArrayList<>(),guideCameraTracking?guideRoll:Float.NaN,Collections.emptyList()),m,progress);}
  private void drawCamera(Frame f){
  if(f.getTimestamp()==0)return;
  quad.rewind();uv.rewind();f.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,quad,Coordinates2d.TEXTURE_NORMALIZED,uv);quad.rewind();uv.rewind();GLES20.glUseProgram(program);
