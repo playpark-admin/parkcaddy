@@ -9,6 +9,18 @@ final class StickyLabels {
   List<Integer> selected=new ArrayList<>();
   for(String key:previous)for(int i=0;i<keys.length;i++)if(key.equals(keys[i])){add(selected,i,x,y,dx,dy);break;}
   for(int i:candidates)add(selected,i,x,y,dx,dy);
+  // Keep one slot for the farthest visible distance-band candidate.
+  // Otherwise five retained near labels can permanently starve a newly scanned far cell.
+  if(selected.size()==5&&candidates.length>0){
+    int far=candidates[candidates.length-1];
+    if(!selected.contains(far)){
+      List<Integer> trial=new ArrayList<>(selected);
+      trial.removeIf(i->Math.abs(x[i]-x[far])<dx&&Math.abs(y[i]-y[far])<dy);
+      if(trial.size()==5)trial.remove(trial.size()-1);
+      add(trial,far,x,y,dx,dy);
+      if(trial.contains(far))selected=trial;
+    }
+  }
   if(keys.length>0){previous.clear();for(int i:selected)previous.add(keys[i]);}
   int[] result=new int[selected.size()];for(int i=0;i<result.length;i++)result[i]=selected.get(i);return result;
  }
