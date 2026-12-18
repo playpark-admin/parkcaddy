@@ -11,6 +11,10 @@ final class ResumePolicy {
         || !Float.isFinite(dx) || !Float.isFinite(dy) || !Float.isFinite(dz)) return false;
     return dx * dx + dy * dy + dz * dz <= MAX_DISPLACEMENT_M * MAX_DISPLACEMENT_M;
   }
-  // Stored cell estimates are always discarded on resume, including short pauses.
+  static boolean mayRestoreHistoricalCells(long elapsedMs,boolean cameraTracking,
+      boolean anchorTracking,float dx,float dy,float dz){
+    return mayKeepAnchor(elapsedMs,cameraTracking,anchorTracking,dx,dy,dz);
+  }
+  // No unconditional reuse: current readings always need new observations.
   static boolean mayShowStoredCellsAfterPause() { return false; }
 }

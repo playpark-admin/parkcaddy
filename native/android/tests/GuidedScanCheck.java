@@ -160,9 +160,10 @@ public final class GuidedScanCheck {
       check(ScanGuide.downwardDegrees(0,1,0)==-90,"sky");
       check(Float.isNaN(ScanGuide.downwardDegrees(0,0,0)),"zero vector");
     });
-    test("short_pause_keeps_anchor_only", () -> {
+    test("short_pause_can_restore_history_not_current_readings", () -> {
       check(ResumePolicy.mayKeepAnchor(3000,true,true,.1f,0,0),"short nearby");
-      check(!ResumePolicy.mayShowStoredCellsAfterPause(),"never re-show old cells");
+      check(ResumePolicy.mayRestoreHistoricalCells(3000,true,true,.1f,0,0),"qualified history restore");
+      check(!ResumePolicy.mayShowStoredCellsAfterPause(),"no unconditional current-reading reuse");
     });
     test("long_pause_movement_or_tracking_loss_reject_reuse", () -> {
       check(!ResumePolicy.mayKeepAnchor(10001,true,true,0,0,0),"long pause");
@@ -197,11 +198,11 @@ public final class GuidedScanCheck {
       t.update("SHOWING","showing",true,7000,true);
       check(rows.stream().anyMatch(x->x.contains("\"time_to_first_cells_ms\":0")),"new local consent interval");
     });
-    test("base_and_strict_depth_gates_unchanged", () -> {
+    test("quality_gates_unchanged_with_requested_30m_range", () -> {
       MeasurementPolicy normal=new MeasurementPolicy(false), strict=new MeasurementPolicy(true);
       check(!normal.acceptsDepth(1,179)&&normal.acceptsDepth(1,180),"normal confidence");
       check(!strict.acceptsDepth(1,209)&&strict.acceptsDepth(1,210),"strict confidence");
-      check(!normal.acceptsDepth(.29f,255)&&!normal.acceptsDepth(6.1f,255),"depth range");
+      check(!normal.acceptsDepth(.29f,255)&&normal.acceptsDepth(30,255)&&!normal.acceptsDepth(30.1f,255),"requested 30m range");
       check(!normal.acceptsFrame(1,0,0)&&!normal.acceptsFrame(2,0,.121f),"frame policy");
     });
     System.out.println("TOTAL " + count + " focused JVM scenarios passed");

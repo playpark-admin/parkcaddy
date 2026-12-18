@@ -23,7 +23,11 @@ final class GuideOverlayView extends View {
     // The adjacent status TextView exposes the same instruction to TalkBack.
     setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
   }
-  void setGuide(ScanGuide.State value) { state = value; invalidate(); }
+  void setGuide(ScanGuide.State value) {
+    if(state==value)return;
+    boolean redraw=value==null||state==null||state.action!=value.action||state.progress!=value.progress||state.showToes!=value.showToes;
+    state=value;if(redraw)invalidate();
+  }
   private float dp(float value) { return value * getResources().getDisplayMetrics().density; }
   private void stroke(int color, float width) {
     paint.setStyle(Paint.Style.STROKE); paint.setColor(color);
@@ -41,22 +45,9 @@ final class GuideOverlayView extends View {
     if (right <= left || bottom - top < dp(70)) return;
     float cx = (left + right) / 2, cy = top + (bottom - top) * .46f;
     float radius = Math.min(dp(42), (right - left) * .16f);
-    // A translucent target bracket is a framing guide, not detected geometry.
+    // Screen-space framing only. After lock, the existing scan guidance owns the view.
     if (s.showToes) {
-      float w = Math.min(dp(64), (right - left) * .20f);
-      float toeY = bottom - dp(8);
-      stroke(0xFFF1F9F5, 3);
-      drawToe(canvas, cx - w * 1.25f, toeY, w);
-      drawToe(canvas, cx + w * 1.25f, toeY, w);
-      stroke(0xFFD7F5EC, 2); paint.setPathEffect(dashed);
-      rect.set(cx - radius * 1.7f, cy - radius, cx + radius * 1.7f, cy + radius);
-      canvas.drawRoundRect(rect, dp(12), dp(12), paint);
-      paint.setPathEffect(null);
-      if (s.phase == ScanGuide.Phase.BASELINE) {
-        rect.set(cx - radius * .6f, cy - radius * .6f, cx + radius * .6f, cy + radius * .6f);
-        stroke(0x663FE1B5, 4); canvas.drawArc(rect, -90, 360, false, paint);
-        stroke(0xFF7CF0D0, 4); canvas.drawArc(rect, -90, 360 * s.progress, false, paint);
-      }
+      drawCalibration(canvas, cx, top, bottom, right - left, s);
       return;
     }
     if (s.action == ScanGuide.Action.TILT_UP || s.action == ScanGuide.Action.TILT_DOWN) {
@@ -93,12 +84,139 @@ final class GuideOverlayView extends View {
       for (int i = -1; i <= 1; i++) canvas.drawCircle(cx + dp(i * 18), cy, dp(4), paint);
     }
   }
-  private void drawToe(Canvas canvas, float cx, float y, float width) {
-    // Only the rounded front of a shoe is shown; no sole/heel silhouette.
-    path.reset(); path.moveTo(cx - width / 2, y);
-    path.cubicTo(cx - width / 2, y - width * .75f,
-        cx + width / 2, y - width * .75f, cx + width / 2, y);
+  private static final int SPRUCE = 0xFF022B24;
+  private static final int LIME = 0xFFDFFF42;
+  private static final int WHITE = 0xFFF8FFFC;
+
+  // The calibration group uses local coordinates. Shrink it as a unit when
+  // large type, window insets or a short viewport leave limited camera space.
+  private void drawCalibration(Canvas canvas, float cx, float top, float bottom,
+      float width, ScanGuide.State guide) {
+    float scale = Math.min(dp(1), Math.min(width / 224f, (bottom - top) / 248f));
+    float height = (bottom - top) / scale;
+    canvas.save();
+    canvas.translate(cx, top);
+    canvas.scale(scale, scale);
+    paint.clearShadowLayer();
+    paint.setPathEffect(null);
+    paint.setStrokeCap(Paint.Cap.ROUND);
+    paint.setStrokeJoin(Paint.Join.ROUND);
+
+    float targetY = Math.min(height * .42f, height - 182);
+    canvas.save();
+    canvas.translate(0, targetY);
+    // Open corners keep the ground texture visible. The dark keyline stays
+    // legible on light paving without a backing panel across the camera.
+    path.rewind();
+    for (int sx = -1; sx <= 1; sx += 2) {
+      for (int sy = -1; sy <= 1; sy += 2) {
+        path.moveTo(sx * 59, sy * 52);
+        path.lineTo(sx * 73, sy * 52);
+        path.quadTo(sx * 87, sy * 52, sx * 87, sy * 38);
+        path.lineTo(sx * 87, sy * 26);
+      }
+    }
+    outline(0xB0022B24, 6);
     canvas.drawPath(path, paint);
+    outline(LIME, 3);
+    canvas.drawPath(path, paint);
+
+    // The arc follows admitted reference observations, with no time animation.
+    boolean observing = guide.phase == ScanGuide.Phase.BASELINE;
+    outline(0xC0022B24, 6);
+    canvas.drawCircle(0, 0, 19, paint);
+    outline(0xA2FFFFFF, 1.5f);
+    canvas.drawCircle(0, 0, 19, paint);
+    if (observing && guide.progress > 0) {
+      rect.set(-19, -19, 19, 19);
+      outline(LIME, 3.5f);
+      canvas.drawArc(rect, -90, guide.progress * 360, false, paint);
+    }
+    fill(SPRUCE);
+    canvas.drawCircle(0, 0, 5, paint);
+    fill(observing ? LIME : WHITE);
+    canvas.drawCircle(0, 0, 3.2f, paint);
+    canvas.restore();
+
+    // These optional cues never participate in camera or foot detection.
+    drawShoe(canvas, -56, height - 8, false);
+    drawShoe(canvas, 56, height - 8, true);
+    canvas.restore();
+  }
+
+  private void fill(int color) {
+    paint.setStyle(Paint.Style.FILL);
+    paint.setColor(color);
+  }
+
+  private void outline(int color, float width) {
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeWidth(width);
+    paint.setColor(color);
+  }
+
+  private void drawShoe(Canvas canvas, float x, float y, boolean mirror) {
+    canvas.save();
+    canvas.translate(x, y);
+    if (mirror) canvas.scale(-1, 1);
+    canvas.rotate(-8);
+    canvas.translate(0, -94);
+
+    // Slightly asymmetric toe box and a double outsole around the upper.
+    path.rewind();
+    path.moveTo(-24, 93);
+    path.cubicTo(-23, 74, -32, 58, -30, 40);
+    path.cubicTo(-28, 18, -14, 1, 4, 1);
+    path.cubicTo(21, 1, 29, 17, 29, 39);
+    path.cubicTo(29, 60, 22, 72, 24, 93);
+    path.quadTo(0, 98, -24, 93);
+    path.close();
+    outline(0xDB022B24, 6);
+    canvas.drawPath(path, paint);
+    outline(WHITE, 3);
+    canvas.drawPath(path, paint);
+    fill(0xFF8BB6A9);
+    canvas.drawPath(path, paint);
+    canvas.save();
+    canvas.scale(.91f, .94f, 0, 46);
+    fill(0xF4F6FFFB);
+    canvas.drawPath(path, paint);
+    canvas.restore();
+
+    path.rewind();
+    path.moveTo(-26, 38);
+    path.cubicTo(-13, 28, 10, 25, 26, 32);
+    outline(0xFF71A092, 1.4f);
+    canvas.drawPath(path, paint);
+    fill(0xFF749F93);
+    for (int row = 0; row < 2; row++) {
+      for (int col = -1; col <= 1; col++) {
+        canvas.drawCircle(2 + col * 6, 18 + row * 6 - col, 1.25f, paint);
+      }
+    }
+    // Contrasting side panels, recessed tongue and three pairs of eyelets.
+    for (int side = -1; side <= 1; side += 2) {
+      path.rewind();
+      path.moveTo(side * 25, 45);
+      path.lineTo(side * 13, 58);
+      path.lineTo(side * 13, 85);
+      path.lineTo(side * 20, 72);
+      path.close();
+      fill(0xFF69A494);
+      canvas.drawPath(path, paint);
+    }
+    rect.set(-15, 45, 15, 93);
+    fill(SPRUCE);
+    canvas.drawRoundRect(rect, 8, 8, paint);
+    outline(WHITE, 2.4f);
+    for (int n = 0; n < 3; n++) {
+      float ly = 53 + 10 * n;
+      canvas.drawLine(-11, ly, 11, ly + 7, paint);
+      canvas.drawLine(11, ly, -11, ly + 7, paint);
+    }
+    outline(LIME, 3);
+    canvas.drawLine(-6, 87, 6, 87, paint);
+    canvas.restore();
   }
   private void drawPhone(Canvas canvas, float cx, float cy, float degrees) {
     canvas.save(); canvas.rotate(degrees, cx, cy);

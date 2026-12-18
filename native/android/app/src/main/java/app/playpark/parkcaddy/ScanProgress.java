@@ -15,6 +15,9 @@ final class ScanProgress {
     return new ScanProgress(waitingMs>=12000?Stage.HELP:Stage.WAITING,title,detail,waitingMs<12000,0,0);
   }
   static ScanProgress blocked(String detail){return new ScanProgress(Stage.BLOCKED,"자동 측정을 시작할 수 없어요",detail,false,0,0);}
+  static ScanProgress referenceCorrection(String title,String detail){
+    return new ScanProgress(Stage.HELP,title,detail,false,0,0);
+  }
   static ScanProgress reference(int observations,long waitingMs){
     int count=Math.max(0,Math.min(12,observations));
     if(waitingMs>=12000)return new ScanProgress(Stage.HELP,"기준 지면이 안정되지 않아요","밝은 지면의 무늬를 포함해 비춰 주세요 · 안정되면 자동으로 이어집니다",false,0,0);

@@ -7,7 +7,7 @@ $projectDirectory = $PSScriptRoot
 $outputDirectory = Join-Path $projectDirectory ".host-tests"
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 $sourceDirectory = Join-Path $projectDirectory "app/src/main/java/app/playpark/parkcaddy"
-$names = @("ScanProgress","CloudRecordQueue","DepthGeometry","GridDisplayPolicy","MeasurementPolicy","MeasurementRecorder","RangePolicy","ReferenceWindow","StableHeight","StickyLabels","TerrainMath","TrackingGuide","ScanGuide","ScanTrace","ResumePolicy","RangeOverlay")
+$names = @("GroundOcclusion","EarlyRelief","ReferenceDistance","DeviceLearning","AngleAlignment","SurfaceFit","RollForecast","TerrainMap","PlanningProfile","BallTracker","BallTrail","OverlayGeometry","ScanProgress","CloudRecordQueue","DepthGeometry","GridDisplayPolicy","MeasurementPolicy","MeasurementRecorder","RangePolicy","ReferenceWindow","StableHeight","StickyLabels","TerrainMath","TrackingGuide","ScanGuide","ScanTrace","ResumePolicy","RangeOverlay","ReferenceRefinement","ObservationCache","FrameHeight","CellObservation")
 $sources = @($names | ForEach-Object { Join-Path $sourceDirectory ($_ + ".java") })
 $tests = @(Get-ChildItem -LiteralPath (Join-Path $projectDirectory "tests") -Filter "*.java")
 $sources += @($tests | Select-Object -ExpandProperty FullName)

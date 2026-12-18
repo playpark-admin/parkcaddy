@@ -17,9 +17,9 @@ import java.util.stream.Stream;
 class PreviewBuild {
   static final String WRAPPER_SHA="cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8";
   static final String DIST_SHA="544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d";
-  static final String[] PURE={"StableHeight","ReferenceWindow","ScanProgress","StickyLabels",
-      "ScanGuide","ScanTrace","MeasurementRecorder","MeasurementPolicy","ResumePolicy","RangeOverlay"};
-  static final String[] TESTS={"StabilityCheck","ScanProgressCheck","GuidedScanCheck","ContinuationCheck","RangeOverlayCheck"};
+  static final String[] PURE={"GroundOcclusion","EarlyRelief","ReferenceDistance","DeviceLearning","AngleAlignment","SurfaceFit","RollForecast","TerrainMap","PlanningProfile","BallTracker","BallTrail","OverlayGeometry","StableHeight","ReferenceWindow","ScanProgress","StickyLabels",
+      "ScanGuide","ScanTrace","MeasurementRecorder","MeasurementPolicy","ResumePolicy","RangeOverlay","ReferenceRefinement","ObservationCache","TerrainMath","RangePolicy","FrameHeight","CellObservation"};
+  static final String[] TESTS={"GroundOcclusionCheck","ScanStartupCheck","FitIndexCheck","EarlyReliefCheck","ReferenceDistanceCheck","DeviceLearningCheck","AngleAlignmentCheck","SurfaceFitCheck","RollForecastCheck","PlanningProfileCheck","BallTrackerCheck","BallTrailCheck","OverlayGeometryCheck","StabilityCheck","ScanProgressCheck","GuidedScanCheck","ContinuationCheck","RangeOverlayCheck","ReferenceRefinementCheck","ObservationCacheCheck","ScanPersistenceCheck"};
   static Path root, runDir;
   static final Properties status=new Properties();
   static boolean win=System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
@@ -146,7 +146,13 @@ class PreviewBuild {
           run("android-build-and-lint",gradle,sdk,30);
           Path apk=root.resolve("app/build/outputs/apk/debug/app-debug.apk");
           if(!Files.isRegularFile(apk)||Files.size(apk)<10000)throw new IOException("Gradle returned successfully but the expected APK was not found.");
-          Path copy=runDir.resolve("ParkCaddy-2.3.1-guided-preview-test.apk");Files.copy(apk,copy);
+          // Derive deliverable identity from the APK metadata, never a stale hard-coded version.
+          String metadata=Files.readString(apk.getParent().resolve("output-metadata.json"),StandardCharsets.UTF_8);
+          java.util.regex.Matcher name=java.util.regex.Pattern.compile("\"versionName\"\\s*:\\s*\"([A-Za-z0-9._-]+)\"").matcher(metadata);
+          java.util.regex.Matcher code=java.util.regex.Pattern.compile("\"versionCode\"\\s*:\\s*(\\d+)").matcher(metadata);
+          if(!name.find()||!code.find())throw new IOException("Missing or unsafe APK version metadata.");
+          status.setProperty("versionName",name.group(1));status.setProperty("versionCode",code.group(1));
+          Path copy=runDir.resolve("ParkCaddy-"+name.group(1)+"-vc"+code.group(1)+".apk");Files.copy(apk,copy);
           Files.write(runDir.resolve("APK-SHA256.txt"),(sha(copy)+"  "+copy.getFileName()+"\n").getBytes(StandardCharsets.UTF_8));
           status.setProperty("apkBuild","passed");status.setProperty("androidLint","passed");status.setProperty("apk",copy.getFileName().toString());
           System.out.println("\nBUILD + LINT PASSED: "+copy+"\nSeparate debug app ID: app.playpark.parkcaddy.guidedpreview\nDevice operation and field accuracy are still NOT validated. No automatic installation or upload performed.");

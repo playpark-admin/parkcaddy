@@ -26,6 +26,11 @@ public final class StabilityCheck {
   labels.select(keys,x,y,new int[]{0,1},.1f,.1f);
   check(Arrays.equals(labels.select(keys,x,y,new int[]{2},.1f,.1f),new int[]{0,1,2}),"visible cell identity persists");
   labels.clear();check(Arrays.equals(labels.select(keys,x,y,new int[]{2},.1f,.1f),new int[]{2}),"reset clears labels");
+  StickyLabels bands=new StickyLabels();
+  String[] six={"a","b","c","d","e","far"};float[] bx={.1f,.2f,.3f,.4f,.5f,.9f},by={.1f,.2f,.3f,.4f,.5f,.9f};
+  bands.select(six,bx,by,new int[]{0,1,2,3,4},.05f,.05f);
+  int[] updated=bands.select(six,bx,by,new int[]{0,2,5},.05f,.05f);
+  check(updated.length==5&&Arrays.stream(updated).anyMatch(i->i==5),"new far observation cannot be starved by retained near labels");
   System.out.println("PASS: stable negative heights, spikes, persistence, conflicts, recovery, translation, reference and fixed labels");
  }
 }

@@ -20,8 +20,8 @@ android {
         applicationId 'app.playpark.parkcaddy'
         minSdk 24
         targetSdk 35
-        versionCode 7
-        versionName '2.3.1-guided-preview'
+        versionCode 18
+        versionName '2.7.1-guided-preview'
     }
 }
 

@@ -60,12 +60,12 @@ final class ScanGuide {
     if (status.stage == ScanProgress.Stage.SHOWING) {
       fieldEntered = true;
       return state(Phase.SHOWING,Action.NONE,"showing_observed_cells",status.title,
-          "색상 격자는 유효 관측입니다. 점선은 기준 평면의 참고 범위이며 실측 높이가 아닙니다.",
+          "노란 실선은 현재 관측, 노란 점선은 미리보기, 푸른 점선은 이전 기록입니다.",
           false,true,0,now);
     }
     if (status.stage == ScanProgress.Stage.HELP)
       return state(Phase.FIELD_SCAN,Action.REOBSERVE,"observation_help",status.title,
-          status.detail+" · 계속 대기하면 아래 '기준 다시 잡기'를 눌러 주세요.",
+          status.detail+" · 계속 대기하면 아래 '초기화'를 눌러 주세요.",
           false,false,0,now);
     // This angle band is ONLY a framing hint, never a depth/accuracy gate.
     // Do not force a fixed 20-40 degree rotation from the initial pose.

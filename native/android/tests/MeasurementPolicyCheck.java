@@ -9,7 +9,8 @@ public final class MeasurementPolicyCheck {
     check(!strict.acceptsDepth(2f, 190), "strict actually rejects lower confidence");
     check(strict.acceptsDepth(2f, 220), "strict accepts stronger observations");
     check(!normal.acceptsDepth(Float.NaN, 255), "nonfinite depth rejected");
-    check(!normal.acceptsDepth(0, 255) && !normal.acceptsDepth(6.01f, 255), "invalid and far depths rejected");
+    check(!normal.acceptsDepth(0, 255) && !normal.acceptsDepth(30.01f, 255), "invalid and beyond-30m depths rejected");
+    check(normal.acceptsDepth(6.01f,255)&&normal.acceptsDepth(30,255),"requested extended range admitted");
     check(!normal.acceptsDepth(2, 256) && !normal.acceptsDepth(2, -1), "confidence bounds");
     check(normal.acceptsFrame(4, -.1f, 0), "normal accepts 10 cm frame spread");
     check(!strict.acceptsFrame(4, -.1f, 0), "strict rejects 10 cm frame spread");

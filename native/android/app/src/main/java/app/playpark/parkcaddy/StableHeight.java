@@ -16,7 +16,11 @@ final class StableHeight {
   private final float[] heights = new float[CAPACITY], xs = new float[CAPACITY],
       ys = new float[CAPACITY], zs = new float[CAPACITY];
   private final long[] times = new long[CAPACITY];
-  private int size, conflicts;
+  // The farthest later partner for each start index survives FIFO expiry unchanged.
+  // Updating one row per new sample keeps the exact pairwise baseline in linear time.
+  private final float[] furthestSquared = new float[CAPACITY], scratch = new float[CAPACITY];
+  private final Stats recent = new Stats(), all = new Stats();
+  private int size;
   private long lastInput = -1;
   float y, scatter, lastBaseline;
   long seen, lastObservation;
@@ -30,83 +34,103 @@ final class StableHeight {
   }
 
   boolean observe(float h, long now, float x, float vertical, float z) {
+    return observe(h, now, x, vertical, z, true);
+  }
+
+  void reset() {
+    size = 0;
+    lastInput = -1;
+    seen = lastObservation = 0;
+    y = scatter = lastBaseline = 0;
+    published = uncertain = requiresRevalidation = false;
+    decision = "insufficient_samples";
+  }
+
+  boolean observe(float h, long now, float x, float vertical, float z, boolean allowPublish) {
     if (!Float.isFinite(h) || !Float.isFinite(x) || !Float.isFinite(vertical)
         || !Float.isFinite(z) || now < 0 || now <= lastInput) return false;
     // Expired data is never used to fulfil the time or translation gate.
-    while (size > 0 && now - times[0] > WINDOW_MS) removeFirst();
+    int expired = 0;
+    while (expired < size && now - times[expired] > WINDOW_MS) expired++;
+    removePrefix(Math.max(expired, size == CAPACITY ? 1 : 0));
     if (size == 0 && published) {
       // Keep the previous accepted height for contradiction checking, but do not
       // permit it to become valid again without a new complete observation window.
       requiresRevalidation = true;
     }
-    if (size == CAPACITY) removeFirst();
     lastInput = lastObservation = now;
     heights[size] = h; xs[size] = x; ys[size] = vertical; zs[size] = z;
     times[size++] = now;
     lastBaseline = baseline();
     if (size < MIN_SAMPLES) { decision = "insufficient_samples"; return false; }
 
-    Stats recent = stats(Math.max(0, size - RECENT), size);
+    stats(Math.max(0, size - RECENT), size, recent);
     // Test recent disagreement before the whole-window median can mask it.
     if (published && Math.abs(recent.median - y) > .06f) {
       decision = "disagreement";
-      if (++conflicts >= 3) uncertain = true;
+      uncertain = true;
       return false;
     }
-    Stats all = stats(0, size);
     if (observationDurationMs() < MIN_DURATION_MS) {
       decision = "insufficient_duration"; return false;
     }
     if (lastBaseline < MIN_BASELINE_M) {
       decision = "translation_required"; return false;
     }
-    if (!all.stable() || !recent.stable()
-        || Math.abs(all.median - recent.median) > .06f) {
+    if (size > RECENT) stats(0, size, all);
+    Stats window = size > RECENT ? all : recent;
+    if (!window.stable() || !recent.stable()
+        || Math.abs(window.median - recent.median) > .06f) {
       decision = "unstable_height"; return false;
     }
     // One new contradictory sample must not refresh a stale accepted value.
     if (Math.abs(h - recent.median) > .06f) {
       decision = "recent_outlier"; return false;
     }
+    if (!allowPublish) {
+      decision = "reference_pending"; return false;
+    }
     decision = "accepted";
-    y = published ? y + .08f * (recent.median - y) : recent.median;
-    scatter = Math.max(all.mad, recent.mad);
-    published = true; requiresRevalidation = false; uncertain = false; conflicts = 0; seen = now;
+    y = published && !requiresRevalidation ? y + .08f * (recent.median - y) : recent.median;
+    scatter = Math.max(window.mad, recent.mad);
+    published = true; requiresRevalidation = false; uncertain = false; seen = now;
     return true;
   }
 
-  private void removeFirst() {
+  private void removePrefix(int expired) {
+    if (expired == 0) return;
+    size -= expired;
     if (size == 0) return;
-    --size;
-    System.arraycopy(heights, 1, heights, 0, size);
-    System.arraycopy(xs, 1, xs, 0, size);
-    System.arraycopy(ys, 1, ys, 0, size);
-    System.arraycopy(zs, 1, zs, 0, size);
-    System.arraycopy(times, 1, times, 0, size);
+    System.arraycopy(heights, expired, heights, 0, size);
+    System.arraycopy(xs, expired, xs, 0, size);
+    System.arraycopy(ys, expired, ys, 0, size);
+    System.arraycopy(zs, expired, zs, 0, size);
+    System.arraycopy(times, expired, times, 0, size);
+    System.arraycopy(furthestSquared, expired, furthestSquared, 0, size);
   }
   private float baseline() {
     float squared = 0;
-    for (int i = 0; i < size; i++) for (int j = 0; j < i; j++) {
+    int i = size - 1;
+    furthestSquared[i] = 0;
+    for (int j = 0; j < i; j++) {
       float dx = xs[i] - xs[j], dy = ys[i] - ys[j], dz = zs[i] - zs[j];
-      squared = Math.max(squared, dx * dx + dy * dy + dz * dz);
+      furthestSquared[j] = Math.max(furthestSquared[j], dx * dx + dy * dy + dz * dz);
+      squared = Math.max(squared, furthestSquared[j]);
     }
     return (float) Math.sqrt(squared);
   }
-  private Stats stats(int from, int to) {
-    float[] ordered = Arrays.copyOfRange(heights, from, to);
-    Arrays.sort(ordered);
-    float median = ordered[ordered.length / 2];
-    float[] dev = new float[ordered.length];
-    for (int i = 0; i < dev.length; i++) dev[i] = Math.abs(ordered[i] - median);
-    Arrays.sort(dev);
-    return new Stats(median, dev[dev.length / 2],
-        ordered[ordered.length - 2] - ordered[1]);
+  private void stats(int from, int to, Stats target) {
+    int length = to - from;
+    System.arraycopy(heights, from, scratch, 0, length);
+    Arrays.sort(scratch, 0, length);
+    target.median = scratch[length / 2];
+    target.trimmedRange = scratch[length - 2] - scratch[1];
+    for (int i = 0; i < length; i++) scratch[i] = Math.abs(scratch[i] - target.median);
+    Arrays.sort(scratch, 0, length);
+    target.mad = scratch[length / 2];
   }
   private static final class Stats {
-    final float median, mad, trimmedRange;
-    Stats(float median, float mad, float trimmedRange) {
-      this.median = median; this.mad = mad; this.trimmedRange = trimmedRange;
-    }
+    float median, mad, trimmedRange;
     boolean stable() { return mad <= MAX_MAD_M && trimmedRange <= .08f; }
   }
   boolean valid() { return published && !uncertain && !requiresRevalidation; }
